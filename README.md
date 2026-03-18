@@ -12,8 +12,80 @@
 - `beamerinnerthemeTHUMeeting.sty`：封面/致谢页等内部布局
 - `meeting_example.tex`：示例（可直接复制改名作为每次组会的源文件）
 - `build.sh`：编译脚本（优先 `latexmk`/`xelatex`，否则自动使用 `tectonic`）
-- `export_pptx.sh`：导出 PPTX（默认使用 **SVG 矢量 + PNG 回退**，不依赖 Python）
+- `export_pptx.sh`：导出基于 SVG 的 PPTX
 - `pptx_base.pptx`：导出 PPTX 用的基础骨架文件（用于提供 master/layout/theme 等必需部件）
+
+## 依赖
+
+### 编译 PDF
+
+推荐直接安装 XeLaTeX 工具链：
+
+- `latexmk`
+- `xelatex`
+- 常用中文/绘图宏包（`xeCJK`、`tikz`、`pgfplots` 等）
+
+Ubuntu / Debian:
+
+```bash
+sudo apt update
+sudo apt install -y \
+  latexmk \
+  texlive-xetex \
+  texlive-lang-chinese \
+  texlive-pictures \
+  poppler-utils \
+  zip unzip \
+  curl tar
+```
+
+如果你不想安装完整 TeX Live，也可以只准备 `curl` 和 `tar`，让 `build.sh` 自动下载 `tectonic`。
+
+### 导出 PPTX
+
+`export_pptx.sh` 需要这些命令：
+
+- `pdftocairo`
+- `pdftoppm`
+- `zip`
+- `unzip`
+- `sed`
+- `sort`
+
+Ubuntu / Debian:
+
+```bash
+sudo apt update
+sudo apt install -y poppler-utils zip unzip
+```
+
+macOS / Homebrew:
+
+```bash
+brew install poppler zip unzip
+```
+
+### 提取 Logo 资源
+
+`extract_assets.sh` 需要：
+
+- `unzip`
+- `soffice`
+- `convert`（ImageMagick）
+
+Ubuntu / Debian:
+
+```bash
+sudo apt update
+sudo apt install -y unzip libreoffice imagemagick
+```
+
+macOS / Homebrew:
+
+```bash
+brew install imagemagick
+brew install --cask libreoffice
+```
 
 ## 使用方式
 
@@ -37,7 +109,7 @@ cp meeting_example.tex meeting_YYYY-MM-DD.tex
 latexmk -xelatex -interaction=nonstopmode -halt-on-error meeting_YYYY-MM-DD.tex
 ```
 
-## 导出 PPTX（不依赖 Python）
+## 导出 PPTX
 
 有时需要发给不方便看 PDF 的同学/老师，或者在一些必须用 PPTX 的场景做展示，可以把 PDF **打包成 PPTX**：
 
@@ -53,21 +125,8 @@ latexmk -xelatex -interaction=nonstopmode -halt-on-error meeting_YYYY-MM-DD.tex
 
 说明：
 
-- 默认模式为 **vector**：每页 PDF 同时导出
-  - `SVG`（矢量，放大不糊，PowerPoint 支持时优先显示）
-  - `PNG`（回退，用于不支持 SVG 的软件）
-- 该 PPTX 仍然是「每页一张图」的结构，**不是**真正的“可编辑文字框”。但在 PowerPoint 里通常可以对 SVG **转换为形状/取消组合**，得到一定的编辑性。
-
-环境变量：
-
-- `THU_MEETING_PPTX_MODE=vector`（默认）：SVG 矢量 + PNG 回退（推荐）
-- `THU_MEETING_PPTX_MODE=raster`：只嵌入 PNG（更兼容/更简单，但放大可能变糊）
-- `THU_MEETING_PDF_DPI=200`：PNG 回退的 DPI（仅影响回退 PNG；值越大越清晰、文件越大）
-
-```bash
-THU_MEETING_PDF_DPI=300 ./export_pptx.sh meeting_YYYY-MM-DD.tex
-THU_MEETING_PPTX_MODE=raster ./export_pptx.sh meeting_YYYY-MM-DD.tex
-```
+- 导出的每一页会保留 SVG 矢量内容，放大查看时不会像普通截图那样立刻发糊。
+- 该 PPTX 仍然是「每页一张图」的结构，**不是**真正的“可编辑文字框”。但在 PowerPoint 里通常可以对 SVG 执行“转换为形状/取消组合”，得到一定的编辑性。
 
 ## 字体说明
 

@@ -6,14 +6,12 @@ cd "$root_dir"
 
 input="${1:-}"
 output="${2:-}"
-dpi="${THU_MEETING_PDF_DPI:-200}"
-mode="${THU_MEETING_PPTX_MODE:-vector}" # vector | raster
+preview_dpi="200"
 
 if [[ -z "$input" ]]; then
   echo "Usage: $0 <input.tex|input.pdf> [output.pptx]" >&2
-  echo "Env:   THU_MEETING_PDF_DPI=200 (default)" >&2
-  echo "Env:   THU_MEETING_PPTX_MODE=vector|raster (default: vector)" >&2
-  echo "Note:  Vector mode embeds SVG (crisp) with PNG fallback; still not true editable text." >&2
+  echo "Note:  Export a PPTX whose slides use SVG artwork for crisp zooming." >&2
+  echo "Note:  The PPTX is still page-as-image, not native editable text boxes." >&2
   exit 2
 fi
 
@@ -35,14 +33,6 @@ if [[ ! -f "$pdf" ]]; then
   exit 1
 fi
 
-case "$mode" in
-  vector|raster) ;;
-  *)
-    echo "Error: invalid THU_MEETING_PPTX_MODE='$mode' (expected: vector|raster)" >&2
-    exit 2
-    ;;
-esac
-
 for bin in pdftoppm unzip zip sed sort; do
   if ! command -v "$bin" >/dev/null 2>&1; then
     echo "Error: missing required tool: $bin" >&2
@@ -50,12 +40,10 @@ for bin in pdftoppm unzip zip sed sort; do
   fi
 done
 
-if [[ "$mode" == "vector" ]]; then
-  if ! command -v pdftocairo >/dev/null 2>&1; then
-    echo "Error: missing required tool for vector mode: pdftocairo" >&2
-    echo "Hint:  install poppler-utils (pdftocairo) or set THU_MEETING_PPTX_MODE=raster" >&2
-    exit 1
-  fi
+if ! command -v pdftocairo >/dev/null 2>&1; then
+  echo "Error: missing required tool: pdftocairo" >&2
+  echo "Hint:  install poppler-utils (Linux) or poppler (Homebrew)." >&2
+  exit 1
 fi
 
 tmp_img_dir="$(mktemp -d -t thu_meeting_tex_pdfpng_XXXXXX)"
@@ -65,28 +53,25 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# PDF -> PNG pages (fallback for apps without SVG support)
-pdftoppm -png -r "$dpi" "$pdf" "$tmp_img_dir/slide" >/dev/null 2>&1
-mapfile -t images < <(ls "$tmp_img_dir"/slide-*.png 2>/dev/null | sort -t- -k2,2n)
-num_slides="${#images[@]}"
+# Generate preview PNGs that PowerPoint expects alongside SVG artwork.
+pdftoppm -png -r "$preview_dpi" "$pdf" "$tmp_img_dir/slide" >/dev/null 2>&1
+mapfile -t preview_images < <(ls "$tmp_img_dir"/slide-*.png 2>/dev/null | sort -t- -k2,2n)
+num_slides="${#preview_images[@]}"
 if [[ "$num_slides" -le 0 ]]; then
-  echo "Error: no pages were rasterized from PDF: $pdf" >&2
+  echo "Error: failed to generate preview images from PDF: $pdf" >&2
   exit 1
 fi
 
 svg_files=()
-if [[ "$mode" == "vector" ]]; then
-  # PDF -> per-page SVG (vector, crisp zoom in PowerPoint)
-  for i in $(seq 1 "$num_slides"); do
-    svg_path="$tmp_img_dir/slide-${i}.svg"
-    pdftocairo -svg -f "$i" -l "$i" "$pdf" "$svg_path" >/dev/null 2>&1
-    if [[ ! -s "$svg_path" ]]; then
-      echo "Error: failed to generate SVG for page ${i}: $svg_path" >&2
-      exit 1
-    fi
-    svg_files+=("$svg_path")
-  done
-fi
+for i in $(seq 1 "$num_slides"); do
+  svg_path="$tmp_img_dir/slide-${i}.svg"
+  pdftocairo -svg -f "$i" -l "$i" "$pdf" "$svg_path" >/dev/null 2>&1
+  if [[ ! -s "$svg_path" ]]; then
+    echo "Error: failed to generate SVG for page ${i}: $svg_path" >&2
+    exit 1
+  fi
+  svg_files+=("$svg_path")
+done
 
 if [[ -z "$output" ]]; then
   mkdir -p dist
@@ -110,40 +95,27 @@ rm -f "$tmp_pptx_dir"/ppt/media/image*.png
 rm -f "$tmp_pptx_dir"/ppt/media/image*.svg
 mkdir -p "$tmp_pptx_dir/ppt/slides/_rels" "$tmp_pptx_dir/ppt/media"
 
-# Copy new images (PNG always, SVG in vector mode)
+# Copy new slide media.
 for i in $(seq 1 "$num_slides"); do
-  cp "${images[$((i - 1))]}" "$tmp_pptx_dir/ppt/media/image${i}.png"
-  if [[ "$mode" == "vector" ]]; then
-    cp "${svg_files[$((i - 1))]}" "$tmp_pptx_dir/ppt/media/image${i}.svg"
-  fi
+  cp "${preview_images[$((i - 1))]}" "$tmp_pptx_dir/ppt/media/image${i}.png"
+  cp "${svg_files[$((i - 1))]}" "$tmp_pptx_dir/ppt/media/image${i}.svg"
 done
 
-# Generate slides (each slide is a full-slide picture)
+# Generate slides (each slide is a full-slide SVG picture with a preview image).
 slide_w="12192000"
 slide_h="6858000"
 for i in $(seq 1 "$num_slides"); do
-  if [[ "$mode" == "vector" ]]; then
-    blip_xml="<a:blip r:embed=\"rId2\"><a:extLst><a:ext uri=\"{28A0092B-C50C-407E-A947-70E740481C1C}\"><a14:useLocalDpi xmlns:a14=\"http://schemas.microsoft.com/office/drawing/2010/main\" val=\"0\"/></a:ext><a:ext uri=\"{96DAC541-7B7A-43D3-8B79-37D633B846F1}\"><asvg:svgBlip xmlns:asvg=\"http://schemas.microsoft.com/office/drawing/2016/SVG/main\" r:embed=\"rId3\"/></a:ext></a:extLst></a:blip>"
-  else
-    blip_xml="<a:blip r:embed=\"rId2\"/>"
-  fi
+  blip_xml="<a:blip r:embed=\"rId2\"><a:extLst><a:ext uri=\"{28A0092B-C50C-407E-A947-70E740481C1C}\"><a14:useLocalDpi xmlns:a14=\"http://schemas.microsoft.com/office/drawing/2010/main\" val=\"0\"/></a:ext><a:ext uri=\"{96DAC541-7B7A-43D3-8B79-37D633B846F1}\"><asvg:svgBlip xmlns:asvg=\"http://schemas.microsoft.com/office/drawing/2016/SVG/main\" r:embed=\"rId3\"/></a:ext></a:extLst></a:blip>"
 
   cat >"$tmp_pptx_dir/ppt/slides/slide${i}.xml" <<EOF
 <?xml version='1.0' encoding='UTF-8' standalone='yes'?>
 <p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/><p:pic><p:nvPicPr><p:cNvPr id="2" name="Picture 1" descr="slide-${i}.png"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill>${blip_xml}<a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${slide_w}" cy="${slide_h}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>
 EOF
 
-  if [[ "$mode" == "vector" ]]; then
-    cat >"$tmp_pptx_dir/ppt/slides/_rels/slide${i}.xml.rels" <<EOF
+  cat >"$tmp_pptx_dir/ppt/slides/_rels/slide${i}.xml.rels" <<EOF
 <?xml version='1.0' encoding='UTF-8' standalone='yes'?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout7.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image${i}.png"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image${i}.svg"/></Relationships>
 EOF
-  else
-    cat >"$tmp_pptx_dir/ppt/slides/_rels/slide${i}.xml.rels" <<EOF
-<?xml version='1.0' encoding='UTF-8' standalone='yes'?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout7.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image${i}.png"/></Relationships>
-EOF
-  fi
 done
 
 # Update presentation.xml: slide list + slide size type
@@ -191,20 +163,18 @@ if [[ -n "$insert" ]]; then
   mv "$tmp_pptx_dir/[Content_Types].xml.tmp" "$tmp_pptx_dir/[Content_Types].xml"
 fi
 
-# Ensure PNG content type exists (base template may not include it).
+# Ensure preview PNG content type exists.
 if ! grep -q 'Extension="png"' "$tmp_pptx_dir/[Content_Types].xml"; then
   sed 's#<Default Extension="jpeg" ContentType="image/jpeg"/>#<Default Extension="jpeg" ContentType="image/jpeg"/><Default Extension="png" ContentType="image/png"/>#' \
     "$tmp_pptx_dir/[Content_Types].xml" >"$tmp_pptx_dir/[Content_Types].xml.tmp"
   mv "$tmp_pptx_dir/[Content_Types].xml.tmp" "$tmp_pptx_dir/[Content_Types].xml"
 fi
 
-if [[ "$mode" == "vector" ]]; then
-  # Ensure SVG content type exists.
-  if ! grep -q 'Extension="svg"' "$tmp_pptx_dir/[Content_Types].xml"; then
-    sed 's#<Default Extension="png" ContentType="image/png"/>#<Default Extension="png" ContentType="image/png"/><Default Extension="svg" ContentType="image/svg+xml"/>#' \
-      "$tmp_pptx_dir/[Content_Types].xml" >"$tmp_pptx_dir/[Content_Types].xml.tmp"
-    mv "$tmp_pptx_dir/[Content_Types].xml.tmp" "$tmp_pptx_dir/[Content_Types].xml"
-  fi
+# Ensure SVG content type exists.
+if ! grep -q 'Extension="svg"' "$tmp_pptx_dir/[Content_Types].xml"; then
+  sed 's#<Default Extension="png" ContentType="image/png"/>#<Default Extension="png" ContentType="image/png"/><Default Extension="svg" ContentType="image/svg+xml"/>#' \
+    "$tmp_pptx_dir/[Content_Types].xml" >"$tmp_pptx_dir/[Content_Types].xml.tmp"
+  mv "$tmp_pptx_dir/[Content_Types].xml.tmp" "$tmp_pptx_dir/[Content_Types].xml"
 fi
 
 # Update docProps/app.xml (optional cosmetic metadata).
