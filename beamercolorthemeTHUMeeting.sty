@@ -1,0 +1,35 @@
+\ProvidesPackage{beamercolorthemeTHUMeeting}[2026/03/17 THU meeting color theme]
+
+\mode<presentation>
+
+\RequirePackage{xcolor}
+
+% Colors from `thu_meeting/templates/template_research.pptx` theme:
+% - accent1: 660874 (THU purple)
+% - accent4: 969FA7 (muted grey)
+% - dk1:     000000
+% - dk2:     3D3D3D
+\definecolor{THUPurple}{HTML}{660874}
+\definecolor{THUGrey}{HTML}{969FA7}
+\definecolor{THUText}{HTML}{000000}
+\definecolor{THUTextMuted}{HTML}{3D3D3D}
+
+\setbeamercolor{normal text}{fg=THUText,bg=white}
+\setbeamercolor{structure}{fg=THUPurple}
+
+% Header container (we draw shapes ourselves, but keep a sane base bg)
+\setbeamercolor{THUMeeting headline}{fg=white,bg=white}
+\setbeamercolor{THUMeeting footline}{fg=THUPurple,bg=white}
+
+\setbeamercolor{frametitle}{fg=white,bg=THUPurple}
+\setbeamercolor{title}{fg=white}
+\setbeamercolor{subtitle}{fg=THUPurple}
+\setbeamercolor{author}{fg=THUPurple}
+\setbeamercolor{date}{fg=THUPurple}
+
+\setbeamercolor{itemize item}{fg=THUText}
+\setbeamercolor{itemize subitem}{fg=THUTextMuted}
+\setbeamercolor{itemize subsubitem}{fg=THUTextMuted}
+
+\mode<all>
+

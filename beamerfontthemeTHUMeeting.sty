@@ -1,0 +1,22 @@
+\ProvidesPackage{beamerfontthemeTHUMeeting}[2026/03/17 THU meeting font theme]
+
+\mode<presentation>
+
+% Keep fonts "modern-ish" but do not hard-require any specific system font.
+% Users can set fontspec/xeCJK in their main *.tex (see meeting_example.tex).
+\usefonttheme{professionalfonts}
+
+% Sizes are kept slightly smaller than the original template so cover / thanks
+% pages and dense body slides are less visually crowded.
+\setbeamerfont{title}{size=\fontsize{28}{34}\selectfont,series=\bfseries}
+\setbeamerfont{subtitle}{size=\fontsize{13}{17}\selectfont}
+\setbeamerfont{author}{size=\fontsize{13}{17}\selectfont}
+\setbeamerfont{date}{size=\fontsize{12}{16}\selectfont}
+
+\setbeamerfont{frametitle}{size=\fontsize{20}{24}\selectfont,series=\bfseries}
+\setbeamerfont{normal text}{size=\fontsize{11}{15}\selectfont}
+
+% Footline number (if enabled)
+\setbeamerfont{page number in head/foot}{size=\fontsize{8}{10}\selectfont}
+
+\mode<all>

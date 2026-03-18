@@ -1,0 +1,43 @@
+\ProvidesPackage{beamerthemeTHUMeeting}[2026/03/17 THU meeting beamer theme]
+
+\mode<presentation>
+
+\RequirePackage{etoolbox}
+
+% Theme options
+\newif\ifthumeeting@slidenumber
+\thumeeting@slidenumberfalse
+
+\DeclareOptionBeamer{slidenumber}{\thumeeting@slidenumbertrue}
+\DeclareOptionBeamer{noslidenumber}{\thumeeting@slidenumberfalse}
+\ProcessOptionsBeamer
+
+% Assets (paths are relative to the main *.tex file)
+\newcommand{\THUMeetingLogoLeft}{assets/thu_logo_left.png}
+\newcommand{\THUMeetingLogoMark}{assets/thu_logo_mark.png}
+\newcommand{\THUMeetingSetLogoLeft}[1]{\renewcommand{\THUMeetingLogoLeft}{#1}}
+\newcommand{\THUMeetingSetLogoMark}[1]{\renewcommand{\THUMeetingLogoMark}{#1}}
+
+% Load subthemes
+\usecolortheme{THUMeeting}
+\usefonttheme{THUMeeting}
+\useinnertheme{THUMeeting}
+\useoutertheme{THUMeeting}
+
+% Use our templates
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{headline}[THUMeeting]
+\setbeamertemplate{footline}[THUMeeting]
+\setbeamertemplate{frametitle}{} % frametitle is drawn in headline
+\setbeamertemplate{title page}[THUMeeting]
+
+% Match the PPTX placeholder margins more closely (approx 4.8% on both sides).
+\setbeamersize{text margin left=0.048\paperwidth, text margin right=0.048\paperwidth}
+
+% Make frames top-aligned by default (PPT-like). Beamer defaults are often vertically centered,
+% which makes short bullet lists appear too low on the page.
+\makeatletter
+\beamer@centeredfalse
+\makeatother
+
+\mode<all>

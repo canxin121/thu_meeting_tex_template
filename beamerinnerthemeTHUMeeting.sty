@@ -1,0 +1,56 @@
+\ProvidesPackage{beamerinnerthemeTHUMeeting}[2026/03/17 THU meeting inner theme]
+
+\mode<presentation>
+
+\RequirePackage{tikz}
+\usetikzlibrary{calc}
+\RequirePackage{graphicx}
+
+% A reusable "plain page" background (used by cover + thanks).
+% This mirrors slideLayout1 in the PPTX template.
+\newcommand{\THUMeetingPlainPage}[2]{%
+  \begin{tikzpicture}[remember picture,overlay]
+    % Top-left logo
+    \node[anchor=north west,inner sep=0pt]
+      at ($(current page.north west)+(0.031\paperwidth,-0.043\paperheight)$)
+      {\includegraphics[width=0.237\paperwidth]{\THUMeetingLogoLeft}};
+
+    % Big middle purple block
+    \fill[THUPurple]
+      ($(current page.north west)+(0.031\paperwidth,-0.255\paperheight)$)
+      rectangle
+      ($(current page.north east)+(-0.031\paperwidth,-0.594\paperheight)$);
+
+    % Grey / purple segmented thin line
+    \fill[THUGrey]
+      ($(current page.north west)+(0.031\paperwidth,-0.606\paperheight)$)
+      rectangle
+      ($(current page.north west)+(0.681\paperwidth,-0.617\paperheight)$);
+    \fill[THUPurple]
+      ($(current page.north west)+(0.688\paperwidth,-0.606\paperheight)$)
+      rectangle
+      ($(current page.north east)+(-0.031\paperwidth,-0.617\paperheight)$);
+
+    % Main title (white, centered)
+    \node[anchor=center,inner sep=0pt,align=center,text width=0.90\paperwidth]
+      at ($(current page.north west)+(0.5\paperwidth,-0.423\paperheight)$)
+      {\usebeamerfont{title}\color{white}#1};
+
+    % Subtitle (purple, centered)
+    \node[anchor=center,inner sep=0pt,align=center,text width=0.90\paperwidth]
+      at ($(current page.north west)+(0.5\paperwidth,-0.733\paperheight)$)
+      {\usebeamerfont{subtitle}\color{THUPurple}#2};
+  \end{tikzpicture}%
+}
+
+% Title page template (cover)
+\defbeamertemplate*{title page}{THUMeeting}{%
+  \THUMeetingPlainPage{\inserttitle}{\insertauthor\ \insertdate}%
+}
+
+% Clean, compact lists
+\setbeamertemplate{itemize item}{\raisebox{0.2ex}{\small$\bullet$}}
+\setbeamertemplate{itemize subitem}{\raisebox{0.2ex}{\scriptsize$\bullet$}}
+\setbeamertemplate{itemize subsubitem}{\raisebox{0.2ex}{\scriptsize$\bullet$}}
+
+\mode<all>

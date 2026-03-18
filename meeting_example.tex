@@ -1,0 +1,356 @@
+% !TEX program = xelatex
+\documentclass[aspectratio=169,12pt]{beamer}
+
+% Theme (expects the *.sty files to be in the same folder)
+\usetheme{THUMeeting}
+
+% Chinese + font fallback (optional but recommended)
+\usepackage{iftex}
+\ifXeTeX
+  \usepackage{fontspec}
+  \usepackage{xeCJK}
+
+  \IfFontExistsTF{Microsoft YaHei}{
+    \setCJKmainfont{Microsoft YaHei}
+    \setCJKsansfont{Microsoft YaHei}
+  }{
+    \IfFontExistsTF{Noto Sans CJK SC}{
+      \setCJKmainfont{Noto Sans CJK SC}
+      \setCJKsansfont{Noto Sans CJK SC}
+    }{
+      \IfFontExistsTF{Source Han Sans SC}{
+        \setCJKmainfont{Source Han Sans SC}
+        \setCJKsansfont{Source Han Sans SC}
+      }{
+        \setCJKmainfont{FandolHei}
+        \setCJKsansfont{FandolHei}
+      }
+    }
+  }
+\else
+  % For best results (Chinese + font fallback), compile with XeLaTeX.
+\fi
+
+% --- Drawing/plot packages (vector-friendly; good for PDF->SVG) ---
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,calc,fit,positioning,shapes.geometric}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepgfplotslibrary{groupplots}
+\usepackage{booktabs}
+\usepackage{listings}
+
+\tikzset{
+  thu/arrow/.style={-Latex, thick, draw=THUTextMuted},
+  thu/box/.style={draw=THUPurple, fill=THUPurple!6, thick, rounded corners=2pt, align=center, inner sep=6pt},
+  thu/boxgrey/.style={draw=THUGrey, fill=THUGrey!10, thick, rounded corners=2pt, align=center, inner sep=6pt},
+  thu/tag/.style={draw=THUPurple, fill=THUPurple!12, rounded corners=2pt, inner sep=3pt, font=\scriptsize},
+  thu/boundary/.style={draw=THUGrey, dashed, thick, rounded corners=3pt},
+}
+
+\newcommand{\THUBugIcon}{%
+  \tikz[baseline=-0.6ex, scale=0.16]{%
+    \draw[THUPurple, line width=0.9pt] (0,0) ellipse (1.2 and 0.9);
+    \draw[THUPurple, line width=0.9pt] (0,1.05) circle (0.55);
+    \draw[THUPurple, line width=0.9pt] (-0.25,1.55) -- (-0.75,2.05);
+    \draw[THUPurple, line width=0.9pt] (0.25,1.55) -- (0.75,2.05);
+    \foreach \y in {-0.55,0,0.55} {
+      \draw[THUPurple, line width=0.9pt] (-1.05,\y) -- (-1.75,\y+0.25);
+      \draw[THUPurple, line width=0.9pt] (1.05,\y) -- (1.75,\y+0.25);
+    }
+  }%
+}
+\newcommand{\THUShieldIcon}{%
+  \tikz[baseline=-0.6ex, scale=0.16]{%
+    \path[draw=THUPurple, fill=THUPurple!10, line width=0.9pt]
+      (0,2.2) -- (1.6,1.6) -- (1.25,0.1) -- (0,-1.9) -- (-1.25,0.1) -- (-1.6,1.6) -- cycle;
+    \draw[THUPurple, line width=0.9pt] (0,1.35) -- (0,-0.95);
+    \draw[THUPurple, line width=0.9pt] (-0.75,0.45) -- (0,0.1) -- (0.75,0.45);
+  }%
+}
+
+\lstset{
+  basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\bfseries\color{THUPurple},
+  commentstyle=\color{THUTextMuted},
+  stringstyle=\color{THUPurple!70!black},
+  showstringspaces=false,
+  breaklines=true,
+  breakatwhitespace=true,
+  frame=single,
+  rulecolor=\color{THUGrey},
+  columns=fullflexible,
+  keepspaces=true,
+  tabsize=2,
+}
+
+\title{软件安全组会}
+\author{张旭东}
+\date{2026-03-17}
+
+\begin{document}
+
+% Cover
+\begin{frame}[plain]
+  \titlepage
+\end{frame}
+
+\begin{frame}{本周进展概览（示例）}
+  \begin{itemize}
+    \item 目标：对一个复杂输入解析组件做 \textbf{coverage-guided fuzzing}，并建立 \textbf{crash triage} 与 \textbf{修复验证}闭环
+    \item 方法：Sanitizer + 覆盖率反馈 + 最小化 + 差分验证（patched vs unpatched）
+    \item 结果：覆盖率持续增长，收敛出若干 unique crash（示例数据见后续图表）
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{威胁模型与攻击面（示例图：架构/边界）}
+  \centering
+  \resizebox{0.98\linewidth}{!}{%
+    \begin{tikzpicture}[font=\footnotesize, node distance=7mm and 4mm]
+      \node[thu/boxgrey, minimum width=2.2cm] (att) {Attacker\\Untrusted input};
+      \node[thu/box, right=of att, minimum width=2.3cm] (fmt) {File/Protocol\\Format};
+      \node[thu/box, right=of fmt, minimum width=2.4cm] (parser) {Parser / Decoder\\(C/C++)};
+      \node[thu/box, right=of parser, minimum width=2.3cm] (core) {Core Logic\\(state machine)};
+      \node[thu/boxgrey, right=of core, minimum width=2.3cm] (sys) {Privileged\\OS API};
+
+      \draw[thu/arrow] (att) -- (fmt);
+      \draw[thu/arrow] (fmt) -- (parser);
+      \draw[thu/arrow] (parser) -- (core);
+      \draw[thu/arrow] (core) -- (sys);
+
+      \node[thu/tag] at ($(fmt)!0.5!(parser)+(0,0.60cm)$) {crafted bytes};
+      \node[thu/tag] at ($(core)!0.5!(sys)+(0,0.60cm)$) {syscalls / IO};
+
+      \node[thu/tag, below=1mm of parser] {memory safety};
+      \node[thu/tag, below=1mm of core] {logic bug};
+
+      % Trust boundary
+      \node[thu/boundary, fit=(parser) (core), inner sep=4mm, label={[font=\scriptsize, THUTextMuted]below=9mm:Sandbox boundary}] (tb) {};
+    \end{tikzpicture}%
+  }
+
+  \vspace{1mm}
+	  \begin{itemize}
+	    \item 关注点：\textbf{解析器入口}（格式多样/状态复杂）\\
+	          与 \textbf{特权交互边界}\\
+	          （sandbox / IPC / syscall）
+	  \end{itemize}
+\end{frame}
+
+\begin{frame}{Coverage-guided Fuzzing（示例图：流程/闭环）}
+  \centering
+  \begin{tikzpicture}[font=\footnotesize, node distance=7mm and 6mm]
+    \node[thu/boxgrey, minimum width=2.7cm] (corpus) {Seed Corpus\\(real-world + synthetic)};
+    \node[thu/box, right=of corpus, minimum width=2.2cm] (mut) {Mutate\\(havoc/splice)};
+    \node[thu/box, right=of mut, minimum width=2.3cm] (exec) {Execute\\(harness)};
+    \node[thu/box, right=of exec, minimum width=2.6cm] (fb) {Feedback\\(coverage + sanitizer)};
+    \node[thu/boxgrey, below=of exec, minimum width=3.0cm] (triage) {Crash Triage\\dedup \& minimize};
+
+    \draw[thu/arrow] (corpus) -- (mut);
+    \draw[thu/arrow] (mut) -- (exec);
+    \draw[thu/arrow] (exec) -- (fb);
+    \draw[thu/arrow] (fb.north) .. controls +(0,1.2) and +(0,1.2) .. node[thu/tag, midway] {new coverage} (corpus.north);
+    \draw[thu/arrow] (fb) -- node[right, font=\scriptsize]{crash} (triage);
+
+    \node[thu/tag, above=1mm of exec] {ASan/UBSan};
+    \node[thu/tag, above=1mm of fb] {edges/BB};
+  \end{tikzpicture}
+
+  \vspace{1mm}
+  \begin{itemize}
+    \item 研究型写法：明确 \textbf{输入空间}、\textbf{反馈信号}、\textbf{去重度量} \\
+          与 \textbf{可复现性}
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{实验结果（示例图：科研风格曲线图）}
+  \centering
+  \begin{tikzpicture}
+    \begin{groupplot}[
+      group style={group size=2 by 1, horizontal sep=1.2cm},
+      width=0.47\linewidth,
+      height=0.45\paperheight,
+      grid=both,
+      grid style={line width=0.2pt, draw=THUGrey!40},
+      major grid style={line width=0.3pt, draw=THUGrey!60},
+      tick style={draw=THUGrey},
+      label style={font=\footnotesize},
+      tick label style={font=\scriptsize},
+      legend style={font=\scriptsize, draw=THUGrey, fill=white},
+      xmin=0, xmax=24,
+    ]
+    \nextgroupplot[
+      title={Coverage (edges)},
+      xlabel={Time (hours)},
+      ylabel={Covered edges (K)},
+      ymin=0, ymax=220,
+    ]
+      \addplot[very thick, THUPurple] coordinates {
+        (0,12) (2,55) (4,92) (6,118) (8,140) (10,156)
+        (12,170) (14,182) (16,192) (18,200) (20,206) (22,210) (24,212)
+      };
+      \addlegendentry{AFL++ (ASan)}
+
+    \nextgroupplot[
+      title={Unique crashes},
+      xlabel={Time (hours)},
+      ylabel={\#Unique crashes},
+      ymin=0, ymax=35,
+    ]
+      \addplot[very thick, THUGrey] coordinates {
+        (0,0) (2,4) (4,9) (6,13) (8,16) (10,19)
+        (12,22) (14,24) (16,27) (18,28) (20,30) (22,31) (24,31)
+      };
+      \addlegendentry{dedup by stack hash}
+    \end{groupplot}
+  \end{tikzpicture}
+
+  \vspace{1mm}
+  \begin{itemize}
+    \item 图表要点：标注配置（Sanitizer/目标/时间），并给出去重口径（stack hash / coverage bucket）
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{漏洞案例（示例图：CFG/路径高亮）}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.58\textwidth}
+      \centering
+      \resizebox{0.95\linewidth}{!}{%
+        \begin{tikzpicture}[font=\scriptsize, node distance=6mm and 6mm]
+          \node[thu/boxgrey, minimum width=2.5cm] (n0) {entry};
+          \node[thu/box, below left=of n0, minimum width=2.6cm] (n1) {parse\_hdr};
+          \node[thu/box, below right=of n0, minimum width=2.6cm] (n2) {alloc\_obj};
+          \node[thu/box, below=of n2, minimum width=2.6cm] (n3) {free\_obj};
+          \node[thu/box, below=of n1, minimum width=2.6cm] (n4) {use\_obj};
+          \node[thu/boxgrey, below=of n3, minimum width=2.6cm] (n5) {crash / ASan};
+
+          \draw[thu/arrow] (n0) -- (n1);
+          \draw[thu/arrow] (n0) -- (n2);
+          \draw[thu/arrow] (n2) -- (n3);
+          \draw[thu/arrow] (n1) -- (n4);
+          \draw[thu/arrow] (n4) -- (n5);
+          \draw[thu/arrow] (n3) -- (n5);
+
+          % Highlight the "buggy" path
+          \draw[-Latex, very thick, draw=THUPurple] (n2) -- (n3);
+          \draw[-Latex, very thick, draw=THUPurple] (n3) -- (n5);
+          \node[thu/tag, above=1mm of n3] {\THUBugIcon\;UAF};
+        \end{tikzpicture}%
+      }
+    \end{column}
+    \begin{column}{0.42\textwidth}
+      \footnotesize
+      \textbf{复现最小样例（示例代码）}
+      \vspace{0.3mm}
+      \begin{lstlisting}[language=C]
+if (tag == FREE) {
+  free(obj);
+}
+// ... later ...
+obj->len = user_len;  // UAF write
+      \end{lstlisting}
+      \vspace{-1mm}
+      \begin{itemize}
+        \item 定位：ASan 报告 + CFG 路径标注
+        \item 论文/报告常写：触发条件、可控性、可利用性假设
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}[fragile]{根因与修复（示例图：源代码漏洞演示 / diff）}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.5\textwidth}
+      \scriptsize
+      \textbf{\THUBugIcon\;Before (vulnerable)}
+      \vspace{0.3mm}
+      \begin{lstlisting}[language=C,basicstyle=\ttfamily\scriptsize]
+if (tag == FREE) free(obj);
+// missing: obj != NULL
+obj->len = user_len;  // UAF
+      \end{lstlisting}
+      \vspace{-0.5mm}
+      \textit{CWE:} Use-After-Free \quad \textit{Trigger:} FREE tag + deref
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      \scriptsize
+      \textbf{\THUShieldIcon\;After (patched)}
+      \vspace{0.3mm}
+      \begin{lstlisting}[language=C,basicstyle=\ttfamily\scriptsize]
+if (tag == FREE) {
+  free(obj);
+  obj = NULL;
+}
+
+if (!obj) return ERR;
+obj->len = user_len;
+      \end{lstlisting}
+      \vspace{-0.5mm}
+      \textit{Fix:} clear pointer + guard \quad \textit{Verify:} regression + sanitizer
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{对比实验设计（示例图：表格/消融）}
+  \small
+  \begin{table}
+    \centering
+    \renewcommand{\arraystretch}{1.15}
+    \begin{tabular}{lccc}
+      \toprule
+      Setting & Sanitizer & Coverage feedback & Unique crashes \\
+      \midrule
+      Baseline & -- & -- & 3 \\
+      + ASan & ASan & -- & 18 \\
+      + Cov & ASan & edges & 31 \\
+      + Minimize & ASan & edges & 31 (but smaller PoCs) \\
+      \bottomrule
+    \end{tabular}
+  \end{table}
+
+  \vspace{1mm}
+  \begin{itemize}
+    \item 表格建议：突出“变量控制”和“对照/消融”，并解释去重口径
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{负责任披露时间线（示例图：timeline）}
+  \centering
+  \begin{tikzpicture}[font=\footnotesize]
+    \draw[THUGrey, line width=1.1pt] (0,0) -- (11.8,0);
+
+    \foreach \x/\d/\t in {
+      0/03-01/发现,
+      2.6/03-03/复现,
+      5.1/03-05/报告,
+      8.0/03-10/修复,
+      11.2/03-17/披露
+    } {
+      \draw[THUGrey, line width=1.1pt] (\x,0) -- (\x,0.22);
+      \node[thu/boxgrey, minimum width=2.0cm] at (\x,0.85) {\t};
+      \node[font=\scriptsize, THUTextMuted] at (\x,-0.45) {\d};
+    }
+
+    \node[thu/tag] at (5.9,1.6) {协调渠道：security@ / private issue};
+  \end{tikzpicture}
+
+  \vspace{1mm}
+  \begin{itemize}
+    \item 组会里常用：用 timeline 清晰表达里程碑（发现/复现/报告/修复/披露）
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{后续（示例）}
+  \begin{itemize}
+    \item 扩展输入语料：加入真实样本 + 语法引导（grammar-based）策略
+    \item Crash triage：引入语义去重（root cause clustering）与自动最小化
+    \item 修复验证：在 patched 版本上回归，补充 harness 单元测试
+  \end{itemize}
+\end{frame}
+
+% Tail / Thanks
+\begin{frame}[plain]
+  \THUMeetingPlainPage{Thanks}{\insertdate}
+\end{frame}
+
+\end{document}

@@ -1,0 +1,81 @@
+\ProvidesPackage{beamerouterthemeTHUMeeting}[2026/03/17 THU meeting outer theme]
+
+\mode<presentation>
+
+\RequirePackage{tikz}
+\usetikzlibrary{calc}
+\RequirePackage{graphicx}
+
+% `\insertframetitle` is only defined inside frames by beamer.
+% Our headline template accesses it, so provide a safe default.
+\providecommand{\insertframetitle}{}
+
+% Frame title should never wrap into 2 lines (it would overflow the purple bar).
+% We fit it into a fixed width by shrinking when needed.
+\newdimen\THUMeeting@frametitlewidth
+\THUMeeting@frametitlewidth=0.83\paperwidth
+\newcommand{\THUMeeting@FitFrameTitle}[1]{%
+  \begingroup%
+    \setbox0=\hbox{{\usebeamerfont{frametitle}#1}}%
+    \ifdim\wd0>\THUMeeting@frametitlewidth
+      \resizebox{\THUMeeting@frametitlewidth}{!}{{\usebeamerfont{frametitle}#1}}%
+    \else
+      {\usebeamerfont{frametitle}#1}%
+    \fi
+  \endgroup%
+}
+
+% The header reserves space down to where the PPT "content placeholder" begins.
+% Keep it slightly smaller than the raw placeholder top so content starts a bit higher
+% (closer to how the Python generator places its content box).
+\newdimen\THUMeeting@headlineheight
+\THUMeeting@headlineheight=0.280\paperheight
+
+% Draw the top bar + segmented line + right-top logo + frame title.
+\defbeamertemplate*{headline}{THUMeeting}{%
+  \leavevmode%
+  \begin{beamercolorbox}[wd=\paperwidth,ht=\THUMeeting@headlineheight,dp=0pt]{THUMeeting headline}%
+    \begin{tikzpicture}[remember picture,overlay]
+      % Purple bar (accent1)
+      \fill[THUPurple]
+        ($(current page.north west)+(0.032\paperwidth,-0.051\paperheight)$)
+        rectangle
+        ($(current page.north east)+(-0.032\paperwidth,-0.224\paperheight)$);
+
+      % Grey / purple segmented thin line (accent4 + accent1)
+      \fill[THUGrey]
+        ($(current page.north west)+(0.032\paperwidth,-0.232\paperheight)$)
+        rectangle
+        ($(current page.north west)+(0.662\paperwidth,-0.242\paperheight)$);
+      \fill[THUPurple]
+        ($(current page.north west)+(0.668\paperwidth,-0.232\paperheight)$)
+        rectangle
+        ($(current page.north east)+(-0.032\paperwidth,-0.242\paperheight)$);
+
+      % Right-top mark
+      \node[anchor=north west,inner sep=0pt]
+        at ($(current page.north west)+(0.878\paperwidth,-0.063\paperheight)$)
+        {\includegraphics[height=0.149\paperheight]{\THUMeetingLogoMark}};
+
+      % Frame title (white, left aligned)
+      \ifx\insertframetitle\empty\else
+        \node[anchor=north west,inner sep=0pt]
+          at ($(current page.north west)+(0.048\paperwidth,-0.092\paperheight)$)
+          {\color{white}\THUMeeting@FitFrameTitle{\insertframetitle}};
+      \fi
+    \end{tikzpicture}%
+  \end{beamercolorbox}%
+}
+
+% Optional slide number in footline (disabled by default; enabled via theme option)
+\defbeamertemplate*{footline}{THUMeeting}{%
+  \leavevmode%
+  \ifthumeeting@slidenumber
+    \begin{beamercolorbox}[wd=\paperwidth,ht=2.4ex,dp=1.2ex,leftskip=0.032\paperwidth,rightskip=0.032\paperwidth]{THUMeeting footline}%
+      \hfill%
+      {\usebeamerfont{page number in head/foot}\color{THUPurple}\insertframenumber}%
+    \end{beamercolorbox}%
+  \fi
+}
+
+\mode<all>
